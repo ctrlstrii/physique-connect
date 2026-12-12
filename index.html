@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex">
+<title>Physique</title>
+<style>
+  :root { --bg:#000; --card:#1C1C1E; --card2:#2C2C2E; --text:#fff; --text2:#8E8E93; --blue:#0A84FF; --red:#FF453A; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; background:var(--bg); color:var(--text); font: 17px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  body { min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px 16px; }
+  main { width:100%; max-width:420px; }
+  .icon { width:72px; height:72px; border-radius:18px; margin:0 auto 18px; background:linear-gradient(135deg,#0A84FF,#64D2FF); display:flex; align-items:center; justify-content:center; font-weight:700; font-size:30px; }
+  h1 { font-size:28px; font-weight:700; text-align:center; margin:0 0 6px; letter-spacing:.2px; }
+  p.sub { color:var(--text2); text-align:center; margin:0 0 24px; }
+  .card { background:var(--card); border-radius:20px; padding:6px 16px; margin-bottom:16px; }
+  .row { padding:12px 0; display:flex; gap:12px; align-items:flex-start; }
+  .row + .row { border-top: .5px solid #3A3A3C; }
+  .row b { display:block; font-weight:600; }
+  .row span { color:var(--text2); font-size:15px; }
+  .dot { width:8px; height:8px; border-radius:4px; background:var(--blue); margin-top:8px; flex:none; }
+  input { width:100%; background:var(--card); color:var(--text); border:0; border-radius:12px; padding:16px; font:inherit; margin-bottom:12px; outline:none; }
+  button { width:100%; border:0; border-radius:999px; height:52px; font:inherit; font-weight:600; cursor:pointer; }
+  .primary { background:var(--blue); color:#fff; margin-bottom:10px; }
+  .secondary { background:var(--card2); color:var(--text); }
+  .note { color:var(--text2); font-size:13px; text-align:center; margin-top:14px; }
+  .error { color:var(--red); text-align:center; font-size:15px; margin-top:10px; min-height:20px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="icon">P</div>
+  <h1 id="title">Physique</h1>
+  <p class="sub" id="sub">Loading…</p>
+
+  <section id="signin" hidden>
+    <input id="email" type="email" autocomplete="email" placeholder="Email" inputmode="email">
+    <button class="primary" id="send">Send Sign-In Link</button>
+    <p class="note">Open the email on this device and tap Sign in. You'll come back here to allow access.</p>
+  </section>
+
+  <section id="sent" hidden>
+    <div class="card"><div class="row"><div class="dot"></div><div><b>Check your email</b><span>Tap Sign in in the email on this device to continue.</span></div></div></div>
+  </section>
+
+  <section id="consent" hidden>
+    <div class="card">
+      <div class="row"><div class="dot"></div><div><b>Read your training</b><span>Plans, sessions, sets, exercise history and coach notes.</span></div></div>
+      <div class="row"><div class="dot"></div><div><b>Save notes</b><span>Coach notes and the coach log.</span></div></div>
+      <div class="row"><div class="dot"></div><div><b>Propose plan changes</b><span>They only change your plan when you accept them in the app.</span></div></div>
+    </div>
+    <button class="primary" id="allow">Allow</button>
+    <button class="secondary" id="deny">Don't Allow</button>
+    <p class="note" id="who"></p>
+  </section>
+
+  <p class="error" id="error"></p>
+</main>
+<script type="module">
+  import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.0';
+  // Public values only: the project address and the publishable key (the app ships the same key).
+  const supabase = createClient('https://tvqdtrvybdghjpekmkcf.supabase.co', 'sb_publishable_7__obkrvnPmuat1qVdsiLQ_iS0SLD9W', {
+    auth: { flowType: 'implicit', detectSessionInUrl: true, persistSession: true },
+  });
+  const $ = (id) => document.getElementById(id);
+  const show = (id) => ['signin', 'sent', 'consent'].forEach((s) => ($(s).hidden = s !== id));
+  const fail = (m) => ($('error').textContent = m);
+
+  // Keep the authorization id across the email round trip.
+  const params = new URLSearchParams(location.search);
+  const authId = params.get('authorization_id') || sessionStorage.getItem('authorization_id');
+  if (authId) sessionStorage.setItem('authorization_id', authId);
+
+  async function start() {
+    if (!authId) {
+      $('sub').textContent = 'Add the Physique connector in Claude to get here.';
+      return;
+    }
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) {
+      $('sub').textContent = 'Sign in to connect Claude to your training.';
+      show('signin');
+      return;
+    }
+    const { data, error } = await supabase.auth.oauth.getAuthorizationDetails(authId);
+    if (error) { fail(error.message); $('sub').textContent = 'This request has expired. Try connecting again from Claude.'; return; }
+    if (data.redirect_url && !data.authorization_id) { location.href = data.redirect_url; return; } // already allowed
+    $('title').textContent = (data.client && data.client.name) || 'Claude';
+    $('sub').textContent = 'wants to access your Physique data.';
+    $('who').textContent = 'Signed in as ' + session.user.email;
+    show('consent');
+  }
+
+  $('send').onclick = async () => {
+    fail('');
+    const email = $('email').value.trim();
+    if (!email) return;
+    const back = location.origin + location.pathname + '?authorization_id=' + encodeURIComponent(authId);
+    const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: back, shouldCreateUser: false } });
+    if (error) return fail(error.message);
+    show('sent');
+  };
+  $('allow').onclick = async () => {
+    $('allow').disabled = true;
+    const { error } = await supabase.auth.oauth.approveAuthorization(authId);
+    if (error) { $('allow').disabled = false; fail(error.message); }
+  };
+  $('deny').onclick = async () => {
+    const { error } = await supabase.auth.oauth.denyAuthorization(authId);
+    if (error) fail(error.message);
+  };
+  start().catch((e) => fail(String(e && e.message || e)));
+</script>
+</body>
+</html>

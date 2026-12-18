@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Physique Sign In</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; min-height: 100vh; background: #000; color: #fff; font: 17px -apple-system, system-ui, sans-serif; display: flex; align-items: center; justify-content: center; }
+  main { width: 100%; max-width: 420px; padding: 24px; box-sizing: border-box; }
+  h1 { font-size: 34px; margin: 0 0 8px; }
+  p { color: rgba(235,235,245,0.6); line-height: 1.4; margin: 0 0 24px; }
+  button { width: 100%; border: 0; border-radius: 999px; padding: 17px; font: 600 17px -apple-system, system-ui, sans-serif; color: #fff; background: #0A84FF; }
+  button.done { background: #30D158; }
+  .err { color: #FF453A; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Physique</h1>
+  <p id="msg">Checking the link…</p>
+  <button id="copy" hidden>Copy Sign-In Link</button>
+</main>
+<script>
+  // The magic link lands here (18 Dec): the hosted app in Expo Go can't be opened by a link, so this page hands the
+  // signed-in link to the app by copy and paste. Nothing is sent anywhere; the tokens stay in this browser.
+  const params = new URLSearchParams(location.hash.slice(1) + '&' + location.search.slice(1));
+  const msg = document.getElementById('msg');
+  const btn = document.getElementById('copy');
+  if (params.get('access_token') && params.get('refresh_token')) {
+    msg.textContent = 'Copy the link, then open Physique and paste it into Paste Link or Code.';
+    btn.hidden = false;
+    btn.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(location.href);
+        btn.textContent = 'Copied. Now Paste It in Physique';
+        btn.className = 'done';
+      } catch {
+        msg.textContent = 'Copying was blocked. Press and hold the address bar, Copy, then paste it in Physique.';
+      }
+    };
+  } else {
+    msg.className = 'err';
+    msg.textContent = (params.get('error_description') || 'This sign-in link has no sign-in in it.').replace(/\+/g, ' ') + '. Request a new link in the app.';
+  }
+</script>
+</body>
+</html>
